@@ -85,6 +85,13 @@
       "when": 1794315106828,
       "tag": "0011_restrict_announcement_media_read",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798740441007,
+      "tag": "0012_family_details_aid_and_edit_review",
+      "breakpoints": true
     }
   ]
 }

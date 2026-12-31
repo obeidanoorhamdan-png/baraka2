@@ -172,6 +172,48 @@ export type Database = {
         }
         Relationships: []
       }
+      aid_distributions: {
+        Row: {
+          aid_date: string
+          aid_type: string
+          application_id: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          donor: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aid_date?: string
+          aid_type: string
+          application_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          donor: string
+          id?: string
+        }
+        Update: {
+          aid_date?: string
+          aid_type?: string
+          application_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          donor?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aid_distributions_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       announcements: {
         Row: {
           active: boolean
@@ -326,6 +368,8 @@ export type Database = {
           has_martyr: boolean
           id: string
           is_female_breadwinner: boolean
+          martyr_date: string | null
+          martyr_death_cause: string | null
           martyr_death_certificate_url: string | null
           martyr_name: string | null
           martyr_relationship: string | null
@@ -352,6 +396,8 @@ export type Database = {
           has_martyr?: boolean
           id?: string
           is_female_breadwinner?: boolean
+          martyr_date?: string | null
+          martyr_death_cause?: string | null
           martyr_death_certificate_url?: string | null
           martyr_name?: string | null
           martyr_relationship?: string | null
@@ -377,6 +423,8 @@ export type Database = {
           has_martyr?: boolean
           id?: string
           is_female_breadwinner?: boolean
+          martyr_date?: string | null
+          martyr_death_cause?: string | null
           martyr_death_certificate_url?: string | null
           martyr_name?: string | null
           martyr_relationship?: string | null
@@ -584,15 +632,20 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender"]
           health_notes: string | null
           id: string
+          id_card_url: string | null
+          injury_cause: string | null
           injury_location: string | null
           injury_report_url: string | null
           injury_severity: string | null
+          injury_type: string | null
           is_breastfeeding: boolean
           is_head: boolean
           is_pregnant: boolean
           is_special_needs: boolean
           is_university_student: boolean
           is_war_injured: boolean
+          marital_status: Database["public"]["Enums"]["marital_status"] | null
+          marital_status_other: string | null
           national_id: string | null
           needs_treatment: boolean
           pregnancy_report_url: string | null
@@ -616,15 +669,20 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender"]
           health_notes?: string | null
           id?: string
+          id_card_url?: string | null
+          injury_cause?: string | null
           injury_location?: string | null
           injury_report_url?: string | null
           injury_severity?: string | null
+          injury_type?: string | null
           is_breastfeeding?: boolean
           is_head?: boolean
           is_pregnant?: boolean
           is_special_needs?: boolean
           is_university_student?: boolean
           is_war_injured?: boolean
+          marital_status?: Database["public"]["Enums"]["marital_status"] | null
+          marital_status_other?: string | null
           national_id?: string | null
           needs_treatment?: boolean
           pregnancy_report_url?: string | null
@@ -647,15 +705,20 @@ export type Database = {
           gender?: Database["public"]["Enums"]["gender"]
           health_notes?: string | null
           id?: string
+          id_card_url?: string | null
+          injury_cause?: string | null
           injury_location?: string | null
           injury_report_url?: string | null
           injury_severity?: string | null
+          injury_type?: string | null
           is_breastfeeding?: boolean
           is_head?: boolean
           is_pregnant?: boolean
           is_special_needs?: boolean
           is_university_student?: boolean
           is_war_injured?: boolean
+          marital_status?: Database["public"]["Enums"]["marital_status"] | null
+          marital_status_other?: string | null
           national_id?: string | null
           needs_treatment?: boolean
           pregnancy_report_url?: string | null
@@ -770,9 +833,11 @@ export type Database = {
           health_notes: string | null
           id: string
           id_card_url: string | null
+          injury_cause: string | null
           injury_location: string | null
           injury_report_url: string | null
           injury_severity: string | null
+          injury_type: string | null
           is_special_needs: boolean
           is_university_student: boolean
           is_war_injured: boolean
@@ -803,9 +868,11 @@ export type Database = {
           health_notes?: string | null
           id: string
           id_card_url?: string | null
+          injury_cause?: string | null
           injury_location?: string | null
           injury_report_url?: string | null
           injury_severity?: string | null
+          injury_type?: string | null
           is_special_needs?: boolean
           is_university_student?: boolean
           is_war_injured?: boolean
@@ -835,9 +902,11 @@ export type Database = {
           health_notes?: string | null
           id?: string
           id_card_url?: string | null
+          injury_cause?: string | null
           injury_location?: string | null
           injury_report_url?: string | null
           injury_severity?: string | null
+          injury_type?: string | null
           is_special_needs?: boolean
           is_university_student?: boolean
           is_war_injured?: boolean
