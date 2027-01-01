@@ -40,7 +40,7 @@ export async function exportEntity(key: EntityKey) {
   }
   const rows = all.map((row) => Object.fromEntries(cfg.fields.map((f) => [f.label, f.bool ? (row[f.key] ? "نعم" : "لا") : row[f.key] ?? "لا يوجد"])));
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : Object.fromEntries(cfg.fields.map((f) => [f.label, "لا يوجد"])));
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [Object.fromEntries(cfg.fields.map((f) => [f.label, "لا يوجد"]))]);
   ws["!cols"] = cfg.fields.map(() => ({ wch: 22 }));
   XLSX.utils.book_append_sheet(wb, ws, cfg.label.slice(0, 30));
   saveAs(workbookBlob(wb), `${cfg.label.replace(/\s+/g, "_")}_${todayISO()}.xlsx`);
