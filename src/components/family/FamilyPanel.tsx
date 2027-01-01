@@ -43,13 +43,14 @@ import { DocsStudySection } from "@/components/family/DocsStudySection";
 import { EditLockCtx, useEditLocked } from "@/components/family/editLock";
 import { familyEditingAllowed } from "@/lib/familyAccess";
 import { WarInjuryFields, injuryFrom, validateInjury, clearedInjury, type InjuryData } from "@/components/family/WarInjuryFields";
+import { FamilyAidSection } from "@/components/family/FamilyAidSection";
+import { FamilyEditRequests } from "@/components/family/FamilyEditRequests";
+import { submitFamilyEdit } from "@/lib/familyEdits";
+import { birthDateError, todayISO, MARITAL_OPTIONS, MARITAL_OTHER_OPTIONS, relationshipOptions } from "@/lib/familyRules";
 
 /* ---------------- option lists ---------------- */
 const GENDERS = [{ v: "male", l: "ذكر" }, { v: "female", l: "أنثى" }];
-const MARITAL = [
-  { v: "married", l: "متزوج/ة" }, { v: "single", l: "أعزب/عزباء" },
-  { v: "widowed", l: "أرمل/ة" }, { v: "divorced", l: "مطلق/ة" }, { v: "other", l: "أخرى" },
-];
+const MARITAL = [...MARITAL_OPTIONS];
 const RELATIONS = [
   { v: "wife", l: "زوجة" }, { v: "husband", l: "زوج" }, { v: "son", l: "ابن" },
   { v: "daughter", l: "ابنة" }, { v: "father", l: "والد" }, { v: "mother", l: "والدة" },
@@ -103,16 +104,28 @@ export const FamilyPanel = ({
   const [newMember, setNewMember] = useState(false);
 
   /* ---------------- persistence ---------------- */
+  const editError = (result: { ok: boolean; error?: string }) => {
+    if (!result.ok) { toast.error(result.error || "تعذّر إرسال طلب التعديل"); return true; }
+    return false;
+  };
+
   const saveProfile = async (patch: Record<string, any>) => {
+    if (!adminMode && app) {
+      if (locked) { toast.error("سجّل الدخول أولاً"); return false; }
+      const result = await submitFamilyEdit({ applicationId: app.id, userId: profile.id, targetKind: "profile", patch, current: profile });
+      if (editError(result)) return false;
+      toast.success(result.empty ? "لا توجد تغييرات جديدة" : "تم إرسال طلب التعديل للإدارة");
+      return true;
+    }
     if (adminMode) {
-      const INJ = ["injury_report_url", "injury_location", "injury_severity", "needs_treatment", "treatment_supplies"];
+      const INJ = ["injury_report_url", "injury_type", "injury_cause", "injury_location", "injury_severity", "needs_treatment", "treatment_supplies"];
       const injPatch: Record<string, any> = {};
       const rest: Record<string, any> = {};
       Object.entries(patch).forEach(([k, v]) => { (INJ.includes(k) ? injPatch : rest)[k] = v ?? ""; });
-      const { error } = await supabase.rpc("admin_update_head_json", {
-        _user_id: profile.id, _patch: rest as any,
-      } as any);
-      if (error) { toast.error(error.message || "تعذّر الحفظ"); return false; }
+      if (Object.keys(rest).length) {
+        const { error } = await supabase.rpc("admin_update_head_json", { _user_id: profile.id, _patch: rest as any } as any);
+        if (error) { toast.error(error.message || "تعذّر الحفظ"); return false; }
+      }
       if (Object.keys(injPatch).length) {
         const { error: e2 } = await supabase.rpc("admin_update_head_injury", { _user_id: profile.id, _patch: injPatch as any });
         if (e2) { toast.error(e2.message || "تعذّر الحفظ"); return false; }
@@ -129,6 +142,12 @@ export const FamilyPanel = ({
 
   const saveApp = async (patch: Record<string, any>) => {
     if (!app) return false;
+    if (!adminMode) {
+      const result = await submitFamilyEdit({ applicationId: app.id, userId: profile.id, targetKind: "application", patch, current: app });
+      if (editError(result)) return false;
+      toast.success(result.empty ? "لا توجد تغييرات جديدة" : "تم إرسال طلب تعديل السكن للإدارة");
+      return true;
+    }
     const { error } = await supabase.from("applications").update(patch as any).eq("id", app.id);
     if (error) { toast.error(error.message || "تعذّر الحفظ"); return false; }
     toast.success("تم الحفظ بنجاح");
@@ -137,6 +156,13 @@ export const FamilyPanel = ({
   };
 
   const saveMember = async (id: string, patch: Record<string, any>) => {
+    const current = visibleMembers.find((m) => m.id === id);
+    if (!adminMode) {
+      const result = await submitFamilyEdit({ applicationId: app.id, userId: profile.id, targetKind: "family_member", targetId: id, patch, current });
+      if (editError(result)) return false;
+      toast.success(result.empty ? "لا توجد تغييرات جديدة" : "تم إرسال تعديل الفرد للإدارة");
+      return true;
+    }
     const { error } = await supabase.from("family_members").update(patch as any).eq("id", id);
     if (error) { toast.error(error.message || "تعذّر الحفظ"); return false; }
     toast.success("تم حفظ بيانات الفرد");
@@ -146,12 +172,16 @@ export const FamilyPanel = ({
 
   const addMember = async (patch: Record<string, any>) => {
     if (!app) return false;
-    const { error } = await supabase.from("family_members").insert({
-      ...patch,
-      application_id: app.id,
-    } as any);
+    if (!adminMode) {
+      const result = await submitFamilyEdit({ applicationId: app.id, userId: profile.id, targetKind: "family_member_insert", patch });
+      if (editError(result)) return false;
+      setNewMember(false);
+      toast.success("تم إرسال طلب إضافة الفرد للإدارة");
+      return true;
+    }
+    const { error } = await supabase.from("family_members").insert({ ...patch, application_id: app.id } as any);
     if (error) { toast.error(error.message || "تعذّر إضافة فرد"); return false; }
-    const newSize = visibleMembers.length + 2; // members + new + head
+    const newSize = visibleMembers.length + 2;
     await supabase.from("applications").update({ family_size: newSize } as any).eq("id", app.id);
     setNewMember(false);
     toast.success("تم حفظ الفرد الجديد");
@@ -160,6 +190,16 @@ export const FamilyPanel = ({
   };
 
   const removeMember = async (id: string) => {
+    const member = visibleMembers.find((m) => m.id === id);
+    if (!adminMode) {
+      const result = await submitFamilyEdit({
+        applicationId: app.id, userId: profile.id, targetKind: "family_member_delete", targetId: id,
+        changes: { full_name: { old: member?.full_name || "فرد", new: "طلب حذف الفرد" } },
+      });
+      if (editError(result)) return;
+      toast.success("تم إرسال طلب حذف الفرد للإدارة");
+      return;
+    }
     const { error } = await supabase.from("family_members").delete().eq("id", id);
     if (error) { toast.error(error.message || "تعذّر الحذف"); return; }
     if (app) {
@@ -188,8 +228,9 @@ export const FamilyPanel = ({
         </section>
       )}
       {!adminMode && <FamilyInsights profile={profile} app={app} members={members} />}
+      {app && !adminMode && <FamilyEditRequests applicationId={app.id} />}
       <nav aria-label="أقسام الأسرة" className="sticky top-16 z-20 flex gap-1 overflow-x-auto border-b border-border bg-background py-2">
-        {[["sec-personal", "الشخصية"], ["sec-social", "الاجتماعية"], ["sec-health", "الصحية"], ...(app ? [["sec-home", "السكن"], ["sec-members", "الأفراد"]] : []), ["sec-docs", "المستندات"], ["sec-complaints", "الشكاوى"]].map(([id, label]) => <Button key={id} variant="ghost" size="sm" className="shrink-0" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>{label}</Button>)}
+        {[["sec-personal", "الشخصية"], ["sec-social", "الاجتماعية"], ["sec-health", "الصحية"], ...(app ? [["sec-home", "السكن"], ["sec-members", "الأفراد"], ["sec-aid", "المساعدات"]] : []), ["sec-docs", "المستندات"], ["sec-complaints", "الشكاوى"]].map(([id, label]) => <Button key={id} variant="ghost" size="sm" className="shrink-0" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>{label}</Button>)}
       </nav>
 
       {/* ============ البيانات الشخصية ============ */}
@@ -224,9 +265,15 @@ export const FamilyPanel = ({
             }} />
         )}>
         <FieldGrid>
-          <Pill icon={HeartPulse} label="الحالة الاجتماعية" value={MARITAL.find((m) => m.v === profile?.marital_status)?.l} />
+          <Pill icon={HeartPulse} label="الحالة الاجتماعية" value={profile?.marital_status === "single" ? "أعزب/عزباء (يحتاج تصحيح)" : MARITAL.find((m) => m.v === profile?.marital_status)?.l} />
           <Pill icon={Users} label="عدد أفراد الأسرة" value={app?.family_size ?? visibleMembers.length + 1} />
           <Pill icon={Briefcase} label="حالة العمل" value={profile?.work_status} />
+          {profile?.marital_status === "other" && <Pill icon={Users} label="تفصيل الحالة الاجتماعية" value={profile?.marital_status_other} />}
+          {profile?.gender === "female" && profile?.marital_status === "widowed" && app?.has_martyr && <>
+            <Pill icon={User} label="اسم الزوج الشهيد" value={app.martyr_name} />
+            <Pill icon={CalendarDays} label="تاريخ الاستشهاد" value={formatBirthDate(app.martyr_date)} />
+            <Pill icon={ClipboardList} label="سبب الوفاة" value={app.martyr_death_cause} />
+          </>}
         </FieldGrid>
       </SectionShell>
 
@@ -242,6 +289,8 @@ export const FamilyPanel = ({
           <Pill icon={HeartPulse} label="مصاب حرب" value={profile?.is_war_injured ? "نعم" : "لا"} />
           <Pill icon={HeartPulse} label="احتياجات خاصة" value={profile?.is_special_needs ? "نعم" : "لا"} />
           {profile?.is_war_injured && (<>
+            <Pill icon={HeartPulse} label="نوع الإصابة" value={profile?.injury_type} />
+            <Pill icon={HeartPulse} label="سبب الإصابة" value={profile?.injury_cause} />
             <Pill icon={HeartPulse} label="مكان الإصابة" value={profile?.injury_location} />
             <Pill icon={HeartPulse} label="صعوبة الإصابة" value={profile?.injury_severity} />
             <Pill icon={HeartPulse} label="يحتاج علاج" value={profile?.needs_treatment ? "نعم" : "لا"} />
@@ -289,8 +338,9 @@ export const FamilyPanel = ({
         />
       )}
 
-      {/* ============ المستندات والدراسة (تعديل الإدارة فقط) ============ */}
-      <DocsStudySection profile={profile} members={visibleMembers} adminMode={adminMode} onReload={onReload} />
+      {app && <FamilyAidSection applicationId={app.id} adminMode={adminMode} />}
+
+      <DocsStudySection profile={profile} members={visibleMembers} applicationId={app?.id} adminMode={adminMode} onReload={onReload} />
 
 
       {/* ============ الشكاوى ============ */}
@@ -408,9 +458,12 @@ const PersonalEditor = ({ np, profile, onSave, onCancel }: any) => {
 
   const submit = async () => {
     const full = joinName(f);
+    if (!f.first.trim() || !f.father.trim() || !f.grand.trim() || !f.family.trim()) { toast.error("أدخل الاسم الأول واسم الأب واسم الجد واسم العائلة"); return; }
     if (!full) { toast.error("الاسم مطلوب"); return; }
     if (!p.national_id) { toast.error("رقم الهوية مطلوب"); return; }
     if (!ID_RE.test(p.national_id)) { toast.error("رقم الهوية يجب أن يكون 9 أرقام"); return; }
+    const dobError = birthDateError(p.birth_date);
+    if (dobError) { toast.error(dobError); return; }
     setBusy(true);
     const ok = await onSave({ ...p, full_name: full });
     if (ok !== false) { clearF(); clearP(); }
@@ -430,7 +483,7 @@ const PersonalEditor = ({ np, profile, onSave, onCancel }: any) => {
             onChange={(e) => setP({ ...p, national_id: e.target.value.replace(/\D/g, "").slice(0, 9) })} />
         </Field>
         <Field label="تاريخ الميلاد">
-          <Input type="date" dir="ltr" value={p.birth_date || ""} onChange={(e) => setP({ ...p, birth_date: e.target.value })} />
+          <Input type="date" dir="ltr" max={todayISO()} value={p.birth_date || ""} onChange={(e) => setP({ ...p, birth_date: e.target.value })} />
         </Field>
         <Field label="رقم الجوال">
           <Input dir="ltr" inputMode="numeric" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
@@ -448,24 +501,56 @@ const PersonalEditor = ({ np, profile, onSave, onCancel }: any) => {
 const SocialEditor = ({ profile, app, onSave, onCancel }: any) => {
   const key = `baraka2:edit:social:${profile?.id || "me"}`;
   const [draft, setDraft, clearDraft] = usePersistedForm(key, {
-    marital: profile?.marital_status || "", work: profile?.work_status || "", size: String(app?.family_size ?? ""),
+    marital: profile?.marital_status || "", maritalOther: profile?.marital_status_other || "",
+    work: profile?.work_status || "", size: String(app?.family_size ?? ""),
+    husbandMartyr: !!app?.has_martyr, martyrName: app?.martyr_name || "",
+    martyrDate: app?.martyr_date || "", martyrCause: app?.martyr_death_cause || "",
+    deathCertificate: app?.martyr_death_certificate_url || "",
   });
   const [busy, setBusy] = useState(false);
+  const widow = profile?.gender === "female" && draft.marital === "widowed";
+  const uploadCertificate = async (file?: File) => {
+    if (!file) return;
+    try {
+      const path = `${profile.id}/martyr-${Date.now()}.${file.type === "application/pdf" ? "pdf" : "jpg"}`;
+      const { error } = await supabase.storage.from("medical-reports").upload(path, file, { upsert: true, contentType: file.type });
+      if (error) throw error;
+      setDraft({ ...draft, deathCertificate: path });
+      toast.success("تم رفع شهادة الوفاة");
+    } catch { toast.error("تعذّر رفع شهادة الوفاة"); }
+  };
   return (
     <div>
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
         <Field label="الحالة الاجتماعية"><Sel value={draft.marital} options={MARITAL} onChange={(marital: string) => setDraft({ ...draft, marital })} /></Field>
-        <Field label="عدد أفراد الأسرة">
-          <Input type="number" min={1} dir="ltr" value={draft.size} onChange={(e) => setDraft({ ...draft, size: e.target.value })} />
-        </Field>
+        {draft.marital === "other" && <Field label="تفصيل «أخرى»"><Sel value={draft.maritalOther} options={MARITAL_OTHER_OPTIONS.map((x) => ({ v: x, l: x }))} onChange={(maritalOther: string) => setDraft({ ...draft, maritalOther })} /></Field>}
+        <Field label="عدد أفراد الأسرة"><Input type="number" min={1} dir="ltr" value={draft.size} onChange={(e) => setDraft({ ...draft, size: e.target.value })} /></Field>
         <Field label="حالة العمل"><Sel value={draft.work} options={WORK} onChange={(work: string) => setDraft({ ...draft, work })} /></Field>
       </div>
+      {widow && <div className="mt-4 space-y-3 rounded-xl border border-accent/30 bg-accent-soft/20 p-3">
+        <Field label="هل الزوج شهيد؟"><Sel value={draft.husbandMartyr ? "yes" : "no"} options={YESNO} onChange={(v: string) => setDraft({ ...draft, husbandMartyr: v === "yes" })} /></Field>
+        {draft.husbandMartyr && <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="اسم الزوج الشهيد *"><Input value={draft.martyrName} onChange={(e) => setDraft({ ...draft, martyrName: e.target.value })} /></Field>
+          <Field label="تاريخ الاستشهاد *"><Input type="date" max={todayISO()} value={draft.martyrDate} onChange={(e) => setDraft({ ...draft, martyrDate: e.target.value })} /></Field>
+          <Field label="سبب الوفاة *"><Input value={draft.martyrCause} onChange={(e) => setDraft({ ...draft, martyrCause: e.target.value })} /></Field>
+          <Field label="شهادة الوفاة (اختياري)"><div className="flex items-center gap-2"><Input type="file" accept="image/*,application/pdf" onChange={(e) => uploadCertificate(e.target.files?.[0])} />{draft.deathCertificate && <span className="text-xs text-success">مرفوعة</span>}</div></Field>
+        </div>}
+      </div>}
       <EditorActions onCancel={() => { clearDraft(); onCancel(); }} busy={busy} onSave={async () => {
+        if (draft.marital === "other" && !draft.maritalOther) { toast.error("اختر تفصيل الحالة الاجتماعية"); return; }
+        if (widow && draft.husbandMartyr && (!draft.martyrName.trim() || !draft.martyrDate || !draft.martyrCause.trim())) { toast.error("أكمل اسم الزوج الشهيد وتاريخ الاستشهاد وسبب الوفاة"); return; }
+        if (draft.martyrDate && draft.martyrDate > todayISO()) { toast.error("تاريخ الاستشهاد لا يمكن أن يكون في المستقبل"); return; }
         setBusy(true);
-        const ok = await onSave(
-          { marital_status: draft.marital, work_status: draft.work },
-          { family_size: draft.size ? parseInt(draft.size) : app?.family_size },
-        );
+        const aPatch: Record<string, any> = { family_size: draft.size ? parseInt(draft.size) : app?.family_size };
+        if (widow) Object.assign(aPatch, {
+          has_martyr: draft.husbandMartyr,
+          martyr_name: draft.husbandMartyr ? draft.martyrName : null,
+          martyr_relationship: draft.husbandMartyr ? "husband" : null,
+          martyr_date: draft.husbandMartyr ? draft.martyrDate : null,
+          martyr_death_cause: draft.husbandMartyr ? draft.martyrCause : null,
+          martyr_death_certificate_url: draft.husbandMartyr ? (draft.deathCertificate || null) : null,
+        });
+        const ok = await onSave({ marital_status: draft.marital, marital_status_other: draft.marital === "other" ? draft.maritalOther : null, work_status: draft.work }, aPatch);
         if (ok !== false) clearDraft();
         setBusy(false);
       }} />
@@ -658,6 +743,8 @@ const MemberEditor = ({ member, onSave, onCancel, ownerId }: any) => {
     birth_date: member?.birth_date || "",
     gender: member?.gender || "male",
     relationship: member?.relationship || "son",
+    marital_status: member?.marital_status || "other",
+    marital_status_other: member?.marital_status_other || "",
     is_pregnant: !!member?.is_pregnant,
     is_breastfeeding: !!member?.is_breastfeeding,
     is_war_injured: !!member?.is_war_injured,
@@ -681,10 +768,15 @@ const MemberEditor = ({ member, onSave, onCancel, ownerId }: any) => {
             onChange={(e) => setM({ ...m, national_id: e.target.value.replace(/\D/g, "").slice(0, 9) })} />
         </Field>
         <Field label="تاريخ الميلاد">
-          <Input type="date" dir="ltr" value={m.birth_date || ""} onChange={(e) => setM({ ...m, birth_date: e.target.value })} />
+          <Input type="date" dir="ltr" max={todayISO()} value={m.birth_date || ""} onChange={(e) => setM({ ...m, birth_date: e.target.value })} />
         </Field>
-        <Field label="الجنس"><Sel value={m.gender} options={GENDERS} onChange={(v: string) => setM({ ...m, gender: v })} /></Field>
-        <Field label="صلة القرابة"><Sel value={m.relationship} options={RELATIONS} onChange={(v: string) => setM({ ...m, relationship: v })} /></Field>
+        <Field label="الجنس"><Sel value={m.gender} options={GENDERS} onChange={(v: string) => {
+          const options = relationshipOptions(v);
+          setM({ ...m, gender: v, relationship: options.some((o) => o.v === m.relationship) ? m.relationship : options[0].v, is_pregnant: v === "female" ? m.is_pregnant : false, is_breastfeeding: v === "female" ? m.is_breastfeeding : false });
+        }} /></Field>
+        <Field label="صلة القرابة"><Sel value={m.relationship} options={relationshipOptions(m.gender)} onChange={(v: string) => setM({ ...m, relationship: v })} /></Field>
+        <Field label="الحالة الاجتماعية"><Sel value={m.marital_status} options={MARITAL} onChange={(v: string) => setM({ ...m, marital_status: v })} /></Field>
+        {m.marital_status === "other" && <Field label="تفصيل الحالة الاجتماعية"><Sel value={m.marital_status_other} options={MARITAL_OTHER_OPTIONS.map((x) => ({ v: x, l: x }))} onChange={(v: string) => setM({ ...m, marital_status_other: v })} /></Field>}
         <Field label="مصاب حرب"><Sel value={m.is_war_injured ? "yes" : "no"} options={YESNO} onChange={(v: string) => setM({ ...m, is_war_injured: v === "yes" })} /></Field>
         <Field label="احتياجات خاصة"><Sel value={m.is_special_needs ? "yes" : "no"} options={YESNO} onChange={(v: string) => setM({ ...m, is_special_needs: v === "yes" })} /></Field>
       </div>
@@ -718,10 +810,13 @@ const MemberEditor = ({ member, onSave, onCancel, ownerId }: any) => {
 
       <EditorActions onCancel={() => { clearF(); clearM(); clearInj(); onCancel(); }} busy={busy} onSave={async () => {
         const full = joinName(f);
+        if (!f.first.trim() || !f.father.trim() || !f.grand.trim() || !f.family.trim()) { toast.error("أدخل الاسم الأول واسم الأب واسم الجد واسم العائلة"); return; }
         if (!full) { toast.error("اسم الفرد مطلوب"); return; }
         if (!m.national_id) { toast.error("رقم الهوية مطلوب لكل فرد — حتى الأطفال"); return; }
         if (!ID_RE.test(m.national_id)) { toast.error("رقم الهوية يجب أن يكون 9 أرقام"); return; }
-        if (!m.birth_date) { toast.error("تاريخ الميلاد مطلوب"); return; }
+        const dobError = birthDateError(m.birth_date);
+        if (dobError) { toast.error(dobError); return; }
+        if (m.marital_status === "other" && !m.marital_status_other) { toast.error("اختر تفصيل الحالة الاجتماعية"); return; }
         if (m.is_war_injured) { const err = validateInjury(inj); if (err) { toast.error(err); return; } }
         setBusy(true);
         const ok = await onSave({

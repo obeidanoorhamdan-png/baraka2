@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { calculateAge } from "@/lib/age";
+import { isUniversityAge } from "@/lib/familyRules";
+import { submitFamilyEdit } from "@/lib/familyEdits";
 import { prepareUpload } from "@/lib/imageUpload";
 import { GraduationCap, FileText, Upload, Eye, Pencil, X, Loader2, Crown, MessageCircle } from "lucide-react";
 import { waLink } from "@/lib/contact";
@@ -29,7 +31,7 @@ const openDoc = async (path: string) => {
   else toast.error("تعذّر فتح الملف");
 };
 
-export const DocsStudySection = ({ profile, members, adminMode, onReload }: any) => {
+export const DocsStudySection = ({ profile, members, applicationId, adminMode, onReload }: any) => {
   const rows: Row[] = [];
   if (profile) {
     rows.push({
@@ -39,11 +41,13 @@ export const DocsStudySection = ({ profile, members, adminMode, onReload }: any)
   }
   (members || []).forEach((m: any) => {
     const age = calculateAge(m.birth_date);
-    if (age < 5 || (age >= 16 && age <= 30)) {
+    const needsId = age >= 16;
+    const needsBirth = age < 3;
+    if (needsId || needsBirth || isUniversityAge(m.birth_date)) {
       rows.push({
         kind: "member", id: m.id, name: m.full_name || "—", age,
-        docField: age < 5 ? "birth_certificate_url" : null,
-        docLabel: "شهادة الميلاد (اختياري)", data: m,
+        docField: needsId ? "id_card_url" : needsBirth ? "birth_certificate_url" : null,
+        docLabel: needsId ? "صورة الهوية (اختياري)" : "شهادة الميلاد (اختياري)", data: m,
       });
     }
   });
@@ -55,15 +59,15 @@ export const DocsStudySection = ({ profile, members, adminMode, onReload }: any)
       </h2>
       <div className="mt-3 space-y-2">
         {rows.length === 0 && <p className="text-sm text-muted-foreground">لا يوجد</p>}
-        {rows.map((r) => <RowItem key={r.kind + r.id} row={r} ownerId={profile.id} adminMode={adminMode} onReload={onReload} />)}
+        {rows.map((r) => <RowItem key={r.kind + r.id} row={r} ownerId={profile.id} applicationId={applicationId} adminMode={adminMode} onReload={onReload} />)}
       </div>
     </Card>
   );
 };
 
-const RowItem = ({ row, ownerId, adminMode, onReload }: { row: Row; ownerId: string; adminMode: boolean; onReload: () => any }) => {
+const RowItem = ({ row, ownerId, applicationId, adminMode, onReload }: { row: Row; ownerId: string; applicationId?: string; adminMode: boolean; onReload: () => any }) => {
   const d = row.data;
-  const isAdult = row.age >= 16 && row.age <= 30;
+  const isAdult = isUniversityAge(d.birth_date);
   const [edit, setEdit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [s, setS] = useState({
@@ -75,10 +79,18 @@ const RowItem = ({ row, ownerId, adminMode, onReload }: { row: Row; ownerId: str
 
   const save = async (patch: Record<string, any>) => {
     setBusy(true);
+    if (!adminMode && applicationId) {
+      const result = await submitFamilyEdit({
+        applicationId, userId: ownerId, targetKind: row.kind === "head" ? "profile" : "family_member",
+        targetId: row.kind === "member" ? row.id : null, patch, current: d,
+      });
+      setBusy(false);
+      if (!result.ok) { toast.error(result.error || "تعذّر إرسال طلب التعديل"); return false; }
+      toast.success(result.empty ? "لا توجد تغييرات جديدة" : "تم إرسال التعديل للإدارة");
+      return true;
+    }
     const { error } = row.kind === "head"
-      ? adminMode
-        ? await supabase.rpc("admin_update_head_extra" as any, { _user_id: row.id, _patch: patch } as any)
-        : await supabase.from("profiles").update(patch as any).eq("id", row.id)
+      ? await supabase.rpc("admin_update_head_extra" as any, { _user_id: row.id, _patch: patch } as any)
       : await supabase.from("family_members").update(patch as any).eq("id", row.id);
     setBusy(false);
     if (error) { toast.error(error.message || "تعذّر الحفظ"); return false; }

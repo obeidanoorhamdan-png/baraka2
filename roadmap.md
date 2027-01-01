@@ -1,6 +1,7 @@
-# Current task
-- [ ] Restore authenticated family login using the existing four-digit password.
-- [ ] Remove timed edit locking and permit own-family edits and documents.
-- [ ] Fix member insertion for families and authorized reviewers; validate new members before insertion.
-- [ ] Improve family navigation and member display.
-- [ ] Run tests and verify authenticated save/read-back where a session is available.
+# المهمة الحالية
+- [x] تثبيت «بركة 2» وقواعد الهوية وتاريخ الميلاد وحقول الشهيد والإصابة والمساعدات في قاعدة البيانات.
+- [ ] ربط طلبات التعديل والمساعدات والإحصائيات والاستيراد بصفحات الإدارة والأسرة وإعادة ترتيب التنقل.
+- [ ] إكمال حقول الأسرة والأفراد والتحقق، ومنع أي تاريخ ميلاد مستقبلي دون تحديد سنة دنيا.
+- [ ] تطوير الموافقات وكشف مشاكل البيانات واستعادة كلمة المرور.
+- [ ] تطوير ترويسة Excel والمساعدات والاستيراد والتصدير والقوالب الفارغة.
+- [ ] تشغيل الاختبارات وفحص البناء والتحقق من الصفحات في المتصفح.

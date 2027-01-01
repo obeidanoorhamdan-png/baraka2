@@ -9,6 +9,8 @@ import { FileCheck2, Loader2, Upload } from "lucide-react";
 
 export type InjuryData = {
   injury_report_url: string;
+  injury_type: string;
+  injury_cause: string;
   injury_location: string;
   injury_severity: string;
   needs_treatment: boolean;
@@ -19,6 +21,8 @@ export const SEVERITIES = ["بسيطة", "متوسطة", "شديدة", "خطير
 
 export const injuryFrom = (r: any): InjuryData => ({
   injury_report_url: r?.injury_report_url || "",
+  injury_type: r?.injury_type || "",
+  injury_cause: r?.injury_cause || "",
   injury_location: r?.injury_location || "",
   injury_severity: r?.injury_severity || "",
   needs_treatment: !!r?.needs_treatment,
@@ -28,14 +32,16 @@ export const injuryFrom = (r: any): InjuryData => ({
 /** Returns an error message, or null when valid. */
 export const validateInjury = (d: InjuryData): string | null => {
   if (!d.injury_report_url) return "رفع تقرير الإصابة إجباري لمصاب الحرب";
+  if (!d.injury_type.trim()) return "اكتب نوع الإصابة";
   if (!d.injury_location.trim()) return "اكتب مكان الإصابة";
+  if (!d.injury_cause.trim()) return "اكتب سبب الإصابة";
   if (!d.injury_severity) return "اختر درجة صعوبة الإصابة";
   if (d.needs_treatment && !d.treatment_supplies.trim()) return "اكتب المستلزمات العلاجية المطلوبة";
   return null;
 };
 
 export const clearedInjury = {
-  injury_location: null, injury_severity: null, needs_treatment: false, treatment_supplies: null,
+  injury_type: null, injury_cause: null, injury_report_url: null, injury_location: null, injury_severity: null, needs_treatment: false, treatment_supplies: null,
 };
 
 export const WarInjuryFields = ({ value, onChange, ownerId }: {
@@ -70,6 +76,16 @@ export const WarInjuryFields = ({ value, onChange, ownerId }: {
         </label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label className="text-xs">نوع الإصابة *</Label>
+          <Input value={value.injury_type} placeholder="مثال: شظية، حروق، بتر..."
+            onChange={(e) => onChange({ ...value, injury_type: e.target.value.slice(0, 150) })} />
+        </div>
+        <div>
+          <Label className="text-xs">سبب الإصابة *</Label>
+          <Input value={value.injury_cause} placeholder="مثال: قصف، انهيار مبنى..."
+            onChange={(e) => onChange({ ...value, injury_cause: e.target.value.slice(0, 200) })} />
+        </div>
         <div>
           <Label className="text-xs">مكان الإصابة *</Label>
           <Input value={value.injury_location} placeholder="مثال: الساق اليمنى"
